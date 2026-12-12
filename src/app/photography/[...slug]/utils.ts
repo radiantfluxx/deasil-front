@@ -77,13 +77,6 @@ export function getFullUrl(photo: Photograph): string {
   return "";
 }
 
-export function getSmugmugBuyUrl(sourceUrl: string | null): string | null {
-  if (!sourceUrl) return null;
-  const match = sourceUrl.match(/smugmug\.com((?:\/[^/]+)*\/i-[A-Za-z0-9]+)/);
-  if (!match) return null;
-  return `https://deasil.smugmug.com${match[1]}/buy`;
-}
-
 export function getPhotoDetailUrl(photo: PhotoData, width: number): string {
   if (photo.image) return urlFor(photo.image, width);
   if (photo.sourceUrl) return smugmugResize(photo.sourceUrl, "X2");

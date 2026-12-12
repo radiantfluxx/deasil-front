@@ -1,5 +1,5 @@
 // A set of photos (album, species, place) in masonry, grid or rows view, optionally grouped by
-// year, place or species, with a lightbox, caption bar, and copy-link / buy-print toolbar.
+// year, place or species, with a lightbox, caption bar, and copy-link toolbar.
 
 "use client";
 
@@ -9,13 +9,13 @@ import Lightbox from "yet-another-react-lightbox";
 import "yet-another-react-lightbox/styles.css";
 import Snackbar from "@mui/material/Snackbar";
 import {
-  Camera, Lens, InsertLink, PhotoCamera, ShoppingCart,
+  Camera, Lens, InsertLink, PhotoCamera,
   Straighten, Timer, Visibility, VisibilityOff,
 } from "@mui/icons-material";
 import Collection, { groupBy, type CollectionItem, type ViewMode } from "../../components/collection/Collection";
 import ViewControls, { useStoredState, VIEW_MODES, type GroupOption } from "../../components/collection/ViewControls";
 import type { AlbumData, Photograph } from "./types";
-import { getThumbnailUrl, getFullUrl, getSmugmugBuyUrl, urlFor } from "./utils";
+import { getThumbnailUrl, getFullUrl, urlFor } from "./utils";
 
 interface Props {
   albumData: AlbumData;
@@ -203,16 +203,6 @@ export default function AlbumView({ albumData, currentPath, intro, aside, backHr
               style={{ background: "none", border: "none", color: "white", cursor: "pointer", padding: "8px", display: "flex", alignItems: "center" }}
             >
               <InsertLink style={{ fontSize: 24 }} />
-            </button>,
-            getSmugmugBuyUrl(ordered[lightboxIndex]?.sourceUrl ?? null) && <button key="buy" type="button" title="Buy print on SmugMug" className="yarl__button"
-              onClick={() => {
-                const photo = ordered[lightboxIndex];
-                const buyUrl = photo ? getSmugmugBuyUrl(photo.sourceUrl) : null;
-                if (buyUrl) window.open(buyUrl, "_blank", "noopener,noreferrer");
-              }}
-              style={{ background: "none", border: "none", color: "white", cursor: "pointer", padding: "8px", display: "flex", alignItems: "center" }}
-            >
-              <ShoppingCart style={{ fontSize: 24 }} />
             </button>,
             <button key="toggle-captions" type="button" title={showCaptions ? "Hide Info" : "Show Info"} className="yarl__button"
               onClick={() => setShowCaptions((v) => !v)}
