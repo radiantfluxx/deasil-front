@@ -1,3 +1,5 @@
+import { PHOTO_FIELDS } from "../[...slug]/utils";
+
 // Builds per-year date windows around a month/day and the GROQ query that fetches photos inside them.
 
 const DAY_MS = 86_400_000;
@@ -35,8 +37,6 @@ export function buildQuery(windows: YearWindow[]): { query: string; params: Reco
     return `(captureDateTime >= $s${i} && captureDateTime < $e${i})`;
   });
   const query = `*[_type == "photograph" && defined(captureDateTime) && (${clauses.join(" || ")})]
-    | order(captureDateTime desc) {
-      _id, title, captureDateTime, width, height, sourceUrl, image
-    }`;
+    | order(captureDateTime desc) { ${PHOTO_FIELDS} }`;
   return { query, params };
 }

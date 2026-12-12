@@ -30,6 +30,10 @@ interface Props {
   photoHref?: (photo: Photograph) => string;
   /** Grouping choices to leave out (e.g. "species" on a species page). */
   hideGroups?: string[];
+  /** Saves this page's view and grouping apart from other photo pages, with its own default grouping. */
+  storage?: { prefix: string; defaultGroup: string };
+  /** Shown instead of the photos when there are none (null shows nothing, e.g. while loading). */
+  emptyMessage?: string | null;
 }
 
 const link = { color: "#007ACC", textDecoration: "none" };
@@ -87,7 +91,7 @@ function PhotoDetails({ photo, href }: { photo: Photograph; href: string }) {
   );
 }
 
-export default function AlbumView({ albumData, currentPath, intro, aside, backHref = "/photography", backLabel = "Back to Photos", photoHref, hideGroups = [] }: Props) {
+export default function AlbumView({ albumData, currentPath, intro, aside, backHref = "/photography", backLabel = "Back to Photos", photoHref, hideGroups = [], storage, emptyMessage = "No photos found in this album." }: Props) {
   const photographs = albumData.photographs;
   const hrefFor = (photo: Photograph) =>
     photoHref ? photoHref(photo) : photo.slug ? `${currentPath}/${photo.slug}` : currentPath;
@@ -96,8 +100,9 @@ export default function AlbumView({ albumData, currentPath, intro, aside, backHr
   const [snackbarOpen, setSnackbarOpen] = useState(false);
 
   // One choice of view for every photo page; grouping is remembered per view.
-  const [view, setView] = useStoredState<ViewMode>("photos:view", "masonry", VIEW_MODES);
-  const [groupChoice, setGroup] = useStoredState<string>(`photos:group:${view}`, DEFAULT_GROUP[view]);
+  const prefix = storage?.prefix ?? "photos";
+  const [view, setView] = useStoredState<ViewMode>(`${prefix}:view`, "masonry", VIEW_MODES);
+  const [groupChoice, setGroup] = useStoredState<string>(`${prefix}:group:${view}`, storage?.defaultGroup ?? DEFAULT_GROUP[view]);
 
   // Offer only groupings that some photo here has a value for.
   const groupOptions = GROUPS.filter((g) => !hideGroups.includes(g.value) && photographs.some((p) => g.key(p)));
@@ -146,7 +151,7 @@ export default function AlbumView({ albumData, currentPath, intro, aside, backHr
       />
     </>
   ) : (
-    <p>{count}<br />No photos found in this album.</p>
+    emptyMessage === null ? null : <p>{count}<br />{emptyMessage}</p>
   );
 
   return (

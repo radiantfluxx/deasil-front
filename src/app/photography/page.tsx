@@ -59,6 +59,7 @@ export default function PhotosPage() {
         <nav style={{ display: "flex", gap: 20, fontSize: 14 }}>
           <Link href="/photography/species" style={{ color: "#007ACC", textDecoration: "none" }}>Species</Link>
           <Link href="/photography/places" style={{ color: "#007ACC", textDecoration: "none" }}>Places</Link>
+          <Link href="/photography/this-week" style={{ color: "#007ACC", textDecoration: "none" }}>This week in past years</Link>
         </nav>
         {!loading && folders.length > 0 && <ViewControls view={view} onView={setView} />}
       </div>
