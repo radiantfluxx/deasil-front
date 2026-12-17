@@ -60,6 +60,7 @@ export default function AppBar() {
   const menuOptions = [
     { label: 'photography',  href: '/photography'   },
     { label: 'programs',     href: '/programs' },
+    { label: 'inspirations', href: '/inspirations' },
   ];
 
   const noRipple = { '&:hover': { backgroundColor: 'transparent' }, '&:active': { backgroundColor: 'transparent' } };
