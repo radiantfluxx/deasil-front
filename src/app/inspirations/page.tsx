@@ -47,9 +47,9 @@ const QUERY = `
 
 // Tags shown side by side as one segmented group, in this order.
 const TAG_GROUPS = [
-  ["music", "electronica", "metal"],
+  ["music", "nature", "metal", "folk", "ambient", "electronica"],
   ["game", "gba", "psx", "ps2", "ps3", "pc"],
-  ["book", "science", "philosophy", "poetry"],
+  ["book", "ecology", "science", "philosophy", "poetry"],
   ["film", "tv", "anime"],
 ];
 
@@ -436,7 +436,7 @@ export default function InspirationsPage() {
                 return (
                   <li key={row.key} data-item={item._id} style={{ margin: isSelected ? "20px 0" : 0, transition: "margin 300ms" }}>
                     <div style={{ display: "flex", alignItems: "baseline" }}>
-                      <span style={{ width: 52, flexShrink: 0, opacity: 0.8 }}>{item.year || ""}</span>
+                      <span style={{ width: 52, flexShrink: 0, opacity: 0.8 }}>{item.year < 0 ? `${-item.year} BC` : item.year || ""}</span>
                       <span style={{ minWidth: 0 }}>
                         {opens(item) ? (
                           <button
