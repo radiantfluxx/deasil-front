@@ -19,13 +19,13 @@
   {"title":"Dark Green Religion","creator":"Bron Taylor","year":2010,"cover":9657737,"description":"A survey of the spiritualities that hold nature to be sacred and worthy of reverent care, whether or not they call themselves religions. Taylor finds them among radical environmentalists, surfers, scientists, writers and filmmakers.","tags":["book","ecology"]},
   {"title":"Braiding Sweetgrass","creator":"Robin Wall Kimmerer","year":2013,"cover":7281575,"description":"A botanist and member of the Citizen Potawatomi Nation weaves together scientific training, Indigenous knowledge and the lessons of plants themselves. Its heart is reciprocity: the Earth gives us gifts, and we owe gifts in return.","tags":["book","ecology"]},
   {"title":"Spiritual Ecology: The Cry of the Earth","creator":"edited by Llewellyn Vaughan-Lee","year":2013,"cover":10540760,"description":"Essays from Buddhist, Sufi, Christian, Indigenous and other voices, gathered by a Sufi teacher. Together they make the case that the ecological crisis is also a spiritual one, and that outer repair needs an inner change.","tags":["book","ecology"]},
-  {"title":"Hesiod, the Homeric Hymns, and Homerica","creator":"Hesiod","year":-700,"wikipediaTitle":"Hesiod","tags":["book","myth","poetry"],"slug":"hesiod"},
-  {"title":"The Mabinogion","creator":"Unknown","year":1200,"wikipediaTitle":"Mabinogion","tags":["book","myth"],"slug":"mabinogion"},
-  {"title":"Heimskringla","creator":"Snorri Sturluson","year":1230,"wikipediaTitle":"Heimskringla","tags":["book","myth"],"slug":"heimskringla"},
-  {"title":"The Poetic Edda","creator":"Unknown","year":1270,"wikipediaTitle":"Poetic Edda","tags":["book","myth","poetry"],"slug":"poetic-edda"},
-  {"title":"The Story of the Volsungs","creator":"Unknown","year":1270,"wikipediaTitle":"Völsunga saga","tags":["book","myth"],"slug":"volsunga-saga"},
-  {"title":"The Story of Burnt Njal","creator":"Unknown","year":1280,"wikipediaTitle":"Njáls saga","tags":["book","myth"],"slug":"njals-saga"},
-  {"title":"The Story of Grettir the Strong","creator":"Unknown","year":1320,"wikipediaTitle":"Grettis saga","tags":["book","myth"],"slug":"grettirs-saga"},
-  {"title":"The Kalevala","creator":"Elias Lönnrot","year":1835,"wikipediaTitle":"Kalevala","tags":["book","myth","poetry"],"slug":"kalevala"},
-  {"title":"Myths of the Norsemen","creator":"H. A. Guerber","year":1908,"description":"The Norse myths retold in plain prose, from the making of the world to the twilight of the gods. Guerber draws on the Eddas and sagas, with passages of verse and many illustrations along the way.","tags":["book","myth"],"slug":"myths-of-the-norsemen"}
+  {"title":"Hesiod, the Homeric Hymns, and Homerica","creator":"Hesiod","year":-700,"cover":662209,"wikipediaTitle":"Hesiod","tags":["book","myth","poetry"],"slug":"hesiod"},
+  {"title":"The Mabinogion","creator":"Unknown","year":1200,"cover":12182212,"wikipediaTitle":"Mabinogion","tags":["book","myth"],"slug":"mabinogion"},
+  {"title":"Heimskringla","creator":"Snorri Sturluson","year":1230,"cover":310751,"wikipediaTitle":"Heimskringla","tags":["book","myth"],"slug":"heimskringla"},
+  {"title":"The Poetic Edda","creator":"Unknown","year":1270,"cover":8948919,"wikipediaTitle":"Poetic Edda","tags":["book","myth","poetry"],"slug":"poetic-edda"},
+  {"title":"The Story of the Volsungs","creator":"Unknown","year":1270,"cover":9065985,"wikipediaTitle":"Völsunga saga","tags":["book","myth"],"slug":"volsunga-saga"},
+  {"title":"The Story of Burnt Njal","creator":"Unknown","year":1280,"cover":104275,"wikipediaTitle":"Njáls saga","tags":["book","myth"],"slug":"njals-saga"},
+  {"title":"The Story of Grettir the Strong","creator":"Unknown","year":1320,"cover":567933,"wikipediaTitle":"Grettis saga","tags":["book","myth"],"slug":"grettirs-saga"},
+  {"title":"The Kalevala","creator":"Elias Lönnrot","year":1835,"cover":12600036,"wikipediaTitle":"Kalevala","tags":["book","myth","poetry"],"slug":"kalevala"},
+  {"title":"Myths of the Norsemen","creator":"H. A. Guerber","year":1908,"cover":311206,"description":"The Norse myths retold in plain prose, from the making of the world to the twilight of the gods. Guerber draws on the Eddas and sagas, with passages of verse and many illustrations along the way.","tags":["book","myth"],"slug":"myths-of-the-norsemen"}
 ]

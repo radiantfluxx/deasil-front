@@ -16,21 +16,45 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import MusicNoteIcon from "@mui/icons-material/MusicNote";
 import { useMusic, type MusicAlbum } from "../MusicContext";
 
+// The edge of the site's 1200px column (less its 24px padding), as in the header and most pages.
+const CONTENT_RIGHT = "max(16px, calc(50% - 576px))";
+
 function Player({ album }: { album: MusicAlbum }) {
   const dark = useTheme().palette.mode === "dark";
   // Fixed when the album loads, so switching theme doesn't reload the player.
+  // "facebook.com=1" makes the player start by itself, which is how Bandcamp's Facebook shares
+  // behave. It is undocumented and the only way to start it from outside; if Bandcamp drops it,
+  // the album still loads here and waits for its own play button.
+  // Only its compact layout does this, not the one with a large cover, so the cover above is ours.
   const [src] = useState(
     () =>
-      `https://bandcamp.com/EmbeddedPlayer/album=${album.id}/size=large/artwork=small/` +
-      (dark ? "bgcol=333333/linkcol=ffffff/" : "bgcol=ffffff/linkcol=0687f5/"),
+      `https://bandcamp.com/EmbeddedPlayer/album=${album.id}/size=large/artwork=none/` +
+      (dark ? "bgcol=333333/linkcol=ffffff/" : "bgcol=ffffff/linkcol=0687f5/") +
+      "facebook.com=1/",
   );
   return (
-    <iframe
-      title={`${album.title} by ${album.creator} on Bandcamp`}
-      src={src}
-      allow="autoplay"
-      style={{ display: "block", width: "100%", height: "min(380px, calc(100vh - 180px))", border: 0 }}
-    />
+    <Box
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        width: "min(350px, 100vw - 32px)",
+        height: "min(640px, 100dvh - 180px)",
+        // Narrower on shorter screens, to leave room for the controls under the square cover.
+        // Where even that doesn't fit (a phone on its side) the cover is left out.
+        "@media (min-height: 520px)": album.cover && { width: "max(200px, min(350px, 100vw - 32px, 100dvh - 320px))" },
+        "& img": { display: "block", width: "100%", aspectRatio: "1", objectFit: "cover" },
+        "@media (max-height: 519.98px)": { "& img": { display: "none" } },
+      }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {album.cover && <img src={album.cover} alt={`Cover of ${album.title}`} />}
+      <iframe
+        title={`${album.title} by ${album.creator} on Bandcamp`}
+        src={src}
+        allow="autoplay"
+        style={{ display: "block", border: 0, width: "100%", flex: "1 1 0", minHeight: 0 }}
+      />
+    </Box>
   );
 }
 
@@ -46,7 +70,7 @@ export default function MusicPlayer() {
     <Box
       sx={{
         position: "fixed",
-        right: 16,
+        right: CONTENT_RIGHT,
         bottom: 16,
         zIndex: "speedDial",
         viewTransitionName: "music-player",
@@ -61,8 +85,6 @@ export default function MusicPlayer() {
           position: "absolute",
           right: 0,
           bottom: 72,
-          width: 350,
-          maxWidth: "calc(100vw - 32px)",
           overflow: "hidden",
           transformOrigin: "bottom right",
           transition: "opacity 200ms, transform 200ms, visibility 200ms",

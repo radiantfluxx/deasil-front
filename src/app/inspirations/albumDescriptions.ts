@@ -6,7 +6,7 @@ export const ALBUM_DESCRIPTIONS: Record<string, { wikipedia: string } | { text: 
   // Selected Ambient Works
   "1881652386": { wikipedia: "Selected Ambient Works 85–92" },
   // Sunbather
-  "4022394178": { wikipedia: "Sunbather (album)" },
+  "3127068569": { wikipedia: "Sunbather (album)" },
   // Kentucky
   "2235870668": { wikipedia: "Kentucky (Panopticon album)" },
   // The Gathering Wilderness

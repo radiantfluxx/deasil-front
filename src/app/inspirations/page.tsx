@@ -6,31 +6,36 @@
 // /library/<slug> or downloaded; any other book links to a search for a copy. In books.json,
 // `cover` is an Open Library cover id and `slug` names the Gutenberg edition.
 //
-// Tags narrow each other: picking "book" leaves only the tags found on books, each with a
-// count of how many of the remaining items carry it. Related tags are joined into one
-// segmented group. There is a text search, sorting by creator, year or title (each with its
-// own headings), a "surprise me" pick, and the selected tags are kept in the URL hash
-// (#tags=book,poetry) so a filtered view can be shared. Picking an item
-// shows the intro of its Wikipedia article, fetched live, or for most albums a description from
-// albumDescriptions.ts. Albums also have a button that opens them in the site's floating Bandcamp
-// player, which keeps playing on other pages.
+// Shown as masonry, a grid or rows, like the photo pages, with pictures from images.json
+// (scripts/inspirations/fetch-images.mjs). Opening an item shows its description: the intro of
+// its Wikipedia article, fetched live, or our own text from books.json or albumDescriptions.ts.
+// Albums also have a button that plays them in the site's floating Bandcamp player, which keeps
+// playing on other pages.
+//
+// One category is shown at a time, picked from a menu beside the list (a dropdown on phones). It is
+// kept in the URL hash (#tags=book,ecology), so it can be linked to and the back button works.
 
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { alpha, useTheme } from "@mui/material/styles";
-import useMediaQuery from "@mui/material/useMediaQuery";
+import { useTheme } from "@mui/material/styles";
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Dialog from "@mui/material/Dialog";
+import DialogContent from "@mui/material/DialogContent";
 import IconButton from "@mui/material/IconButton";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import CloseIcon from "@mui/icons-material/Close";
 import { client } from "../sanity-client";
 import { useMusic, type MusicAlbum } from "../MusicContext";
+import Collection, { type CollectionItem, type ViewMode } from "../components/collection/Collection";
+import ViewControls, { useStoredState, VIEW_MODES } from "../components/collection/ViewControls";
 import { epubUrl, type BookInfo } from "../library/types";
 import { ALBUM_DESCRIPTIONS } from "./albumDescriptions";
 import localBooks from "./books.json";
+import images from "./images.json";
 
 type Item = {
   _id: string;
@@ -43,12 +48,13 @@ type Item = {
   wikipediaTitle: string | null;
   bandcampAlbumId: string | null;
   note: string | null;
-  cover?: number;
   description?: string;
   edition?: BookInfo;
 };
 
-type LocalBook = Pick<Item, "title" | "creator" | "year" | "tags" | "cover" | "description"> & {
+type LocalBook = Pick<Item, "title" | "creator" | "year" | "tags" | "description"> & {
+  /** Open Library cover id, for fetch-images.mjs. */
+  cover: number;
   wikipediaTitle?: string;
   slug?: string;
 };
@@ -68,20 +74,45 @@ const QUERY = `
 // Put on every book that has a Gutenberg edition.
 const FREE_TO_READ = "free to read";
 
-// Tags shown side by side as one segmented group, in this order.
-const TAG_GROUPS = [
-  ["music", "nature", "metal", "folk", "ambient", "electronica"],
-  ["book", FREE_TO_READ, "ecology", "myth", "science", "philosophy", "poetry"],
-  ["film", "tv", "anime"],
+type Category = { label: string; tags: string[]; has: (item: Item) => boolean; parent?: Category };
+
+const tagged = (tag: string) => (item: Item) => item.tags.includes(tag);
+
+function category(label: string, tag: string, has: Category["has"], children: [label: string, tag: string][] = []): Category[] {
+  const parent: Category = { label, tags: [tag], has };
+  return [
+    parent,
+    ...children.map(([name, t]) => ({ label: name, tags: [tag, t], has: (i: Item) => has(i) && i.tags.includes(t), parent })),
+  ];
+}
+
+// The menu, in order, each category followed by its subcategories.
+const ALL: Category = { label: "All", tags: [], has: () => true };
+const CATEGORIES: Category[] = [
+  ALL,
+  ...category("Books", "book", tagged("book"), [
+    ["Ecology", "ecology"],
+    ["Mythology", "myth"],
+    ["Philosophy", "philosophy"],
+    ["Poetry", "poetry"],
+    ["Science", "science"],
+    ["Free to read", FREE_TO_READ],
+  ]),
+  ...category("Films", "film", tagged("film")),
+  ...category("Shows", "tv", (i) => !i.tags.includes("film") && (i.tags.includes("tv") || i.tags.includes("anime"))),
+  ...category("Music", "music", tagged("music"), [
+    ["Electronic", "electronica"],
+    ["Metal", "metal"],
+  ]),
 ];
 
 const muted = "var(--muted)";
 
 // The Sanity items and the local books as one list, each book with its Gutenberg edition if any.
 function withBooks(inspirations: Item[], editions: BookInfo[]): Item[] {
-  const books = (localBooks as LocalBook[]).map(({ slug, wikipediaTitle, ...book }): Item => ({
-    ...book,
-    _id: `book:${book.title}`,
+  const books = (localBooks as LocalBook[]).map(({ title, creator, year, tags, description, slug, wikipediaTitle }): Item => ({
+    title, creator, year, tags, description,
+    _id: `book:${title}`,
     url: null,
     preview: "wikipedia",
     wikipediaTitle: wikipediaTitle ?? null,
@@ -95,52 +126,47 @@ function withBooks(inspirations: Item[], editions: BookInfo[]): Item[] {
 }
 
 // ---------------------------------------------------------------------------
-// Sorting: each order has a comparator and a heading for each run of items.
+// Sorting and grouping
 
 const compareText = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base" });
 
 type SortKey = "creator" | "year" | "title";
 
-const SORTS: Record<SortKey, { label: string; compare: (a: Item, b: Item) => number; heading: (i: Item) => string }> = {
-  creator: {
-    label: "Creator",
-    compare: (a, b) => compareText(a.creator, b.creator) || a.year - b.year,
-    heading: (i) => i.creator || "Unknown",
-  },
-  year: {
-    label: "Year",
-    compare: (a, b) => a.year - b.year || compareText(a.title, b.title),
-    // Decades help for modern work; for medieval texts they'd be noise.
-    heading: (i) => (i.year < 1900 ? "Before 1900" : `${Math.floor(i.year / 10) * 10}s`),
-  },
-  title: {
-    label: "Title",
-    compare: (a, b) => compareText(a.title, b.title),
-    heading: (i) => i.title[0].toUpperCase(),
-  },
+const SORTS: Record<SortKey, { label: string; compare: (a: Item, b: Item) => number }> = {
+  creator: { label: "Creator", compare: (a, b) => compareText(a.creator, b.creator) || a.year - b.year },
+  year: { label: "Year", compare: (a, b) => a.year - b.year || compareText(a.title, b.title) },
+  title: { label: "Title", compare: (a, b) => compareText(a.title, b.title) },
 };
 
-type Row = { key: string; heading: string; item?: undefined } | { key: string; item: Item; heading?: undefined };
+const KINDS = CATEGORIES.filter((c) => c !== ALL && !c.parent);
 
-function withHeadings(items: Item[], sort: SortKey): Row[] {
-  const { compare, heading } = SORTS[sort];
-  const rows: Row[] = [];
-  let previous: string | null = null;
-  for (const item of [...items].sort(compare)) {
-    const h = heading(item);
-    if (h !== previous) rows.push({ heading: h, key: `heading:${h}` });
-    rows.push({ item, key: item._id });
-    previous = h;
-  }
-  return rows;
+// Sections come out in the order of `rank`.
+const GROUPS: { value: string; label: string; of: (i: Item) => string; rank: (i: Item) => number }[] = [
+  {
+    value: "kind",
+    label: "Kind",
+    of: (i) => KINDS.find((k) => k.has(i))?.label ?? "Other",
+    rank: (i) => { const k = KINDS.findIndex((c) => c.has(i)); return k < 0 ? KINDS.length : k; },
+  },
+  {
+    value: "decade",
+    label: "Decade",
+    // Decades help for modern work; for medieval texts they'd be noise.
+    of: (i) => (i.year < 1900 ? "Before 1900" : `${Math.floor(i.year / 10) * 10}s`),
+    rank: (i) => i.year,
+  },
+];
+
+function toSections(items: Item[], sort: SortKey, group: string): { label: string | null; items: Item[] }[] {
+  const sorted = [...items].sort(SORTS[sort].compare);
+  const by = GROUPS.find((g) => g.value === group);
+  if (!by) return [{ label: null, items: sorted }];
+  const labels = [...new Set([...items].sort((a, b) => by.rank(a) - by.rank(b)).map(by.of))];
+  return labels.map((label) => ({ label, items: sorted.filter((i) => by.of(i) === label) }));
 }
 
 // ---------------------------------------------------------------------------
 // Filtering
-
-type Tag = { name: string; count: number; position: "" | "left" | "center" | "right" };
-
-const hasAll = (item: Item, tags: string[]) => tags.every((t) => item.tags.includes(t));
 
 function matchesSearch(item: Item, query: string) {
   if (!query) return true;
@@ -148,53 +174,21 @@ function matchesSearch(item: Item, query: string) {
   return [item.title, item.creator, ...item.tags].some((s) => s.toLowerCase().includes(q));
 }
 
-// Each picked tag with the count it showed when it was picked.
-function pickedWithCounts(items: Item[], picked: string[]): Tag[] {
-  return picked.map((name, i) => ({
-    name,
-    count: items.filter((item) => hasAll(item, picked.slice(0, i + 1))).length,
-    position: "",
-  }));
-}
-
-// Tags still worth offering, counted over the visible items, most common first; then each
-// tag group is pulled to the front as one joined segment.
-function availableTags(allTags: string[], visible: Item[], picked: string[]): Tag[] {
-  let tags = allTags
-    .filter((name) => !picked.includes(name))
-    .map((name) => ({ name, count: visible.filter((i) => i.tags.includes(name)).length }))
-    .filter((t) => t.count > 0)
-    .sort((a, b) => b.count - a.count || compareText(a.name, b.name));
-
-  const grouped: Tag[] = [];
-  for (const group of TAG_GROUPS) {
-    const members = group.map((name) => tags.find((t) => t.name === name)).filter((t) => t !== undefined);
-    tags = tags.filter((t) => !group.includes(t.name));
-    members.forEach((t, j) => {
-      const position = members.length < 2 ? "" : j === 0 ? "left" : j === members.length - 1 ? "right" : "center";
-      grouped.push({ ...t, position });
-    });
-  }
-  return grouped.concat(tags.map((t) => ({ ...t, position: "" as const })));
-}
-
 // ---------------------------------------------------------------------------
-// URL hash: "#tags=game,ps2". Only a hash in that form is read or replaced.
+// URL hash
 
-function readHashTags(): string[] {
+const hashOf = (c: Category) => `#tags=${c.tags.map(encodeURIComponent).join(",")}`;
+
+// The most specific category the hash names. The tags can be in any order.
+function readHash(): Category {
   const m = /^#tags=([^&]*)$/.exec(window.location.hash);
-  if (!m) return [];
-  return [...new Set(decodeURIComponent(m[1]).split(",").filter(Boolean))];
-}
-
-function writeHashTags(tags: string[]) {
-  const hash = window.location.hash;
-  if (hash && !hash.startsWith("#tags=")) return;
-  const next = tags.length ? `#tags=${tags.map(encodeURIComponent).join(",")}` : "";
-  if (next === hash) return;
-  // replaceState: no history entry per click, no scroll jump, router state kept.
-  const { pathname, search } = window.location;
-  window.history.replaceState(window.history.state, "", pathname + search + next);
+  if (!m) return ALL;
+  const tags = m[1].split(",").map(decodeURIComponent);
+  return (
+    CATEGORIES.find((c) => c.parent && tags.includes(c.tags[1])) ??
+    KINDS.find((c) => tags.includes(c.tags[0])) ??
+    ALL
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -219,71 +213,121 @@ function wikipediaTitle(item: Item): string | null {
 
 type Summary = { status: "idle" | "loading" | "ok" | "error"; text: string };
 
-function useWikipediaSummary(item: Item | null): Summary {
-  const [state, setState] = useState<Summary>({ status: "idle", text: "" });
+type Page = { title: string; extract?: string };
+type Alias = { from: string; to: string };
+
+/** Article intros by the title asked for. Wikipedia gives at most 20 per request. */
+async function fetchIntros(titles: string[]): Promise<Record<string, string>> {
+  const url =
+    "https://en.wikipedia.org/w/api.php?origin=*&format=json&action=query" +
+    "&prop=extracts&exintro&explaintext&exlimit=20&redirects=1&titles=" +
+    encodeURIComponent(titles.join("|"));
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const { query } = await r.json();
+  const pages: Page[] = Object.values(query?.pages ?? {});
+  const aliases: Alias[] = [...(query?.normalized ?? []), ...(query?.redirects ?? [])];
+  const follow = (title: string) => aliases.reduce((t, a) => (a.from === t ? a.to : t), title);
+  return Object.fromEntries(titles.map((t) => [t, pages.find((p) => p.title === follow(t))?.extract ?? ""]));
+}
+
+/** What to say about each item: our own text, or its Wikipedia intro once that has loaded. */
+function useSummaries(items: Item[]): (item: Item) => Summary {
+  const [intros, setIntros] = useState<Record<string, string | null>>({});
   useEffect(() => {
-    const title = item && wikipediaTitle(item);
-    if (!title) {
-      const about = ALBUM_DESCRIPTIONS[item?.bandcampAlbumId ?? ""];
-      setState(about && "text" in about ? { status: "ok", text: about.text } : { status: "idle", text: "" });
-      return;
+    const titles = [...new Set(items.map(wikipediaTitle).filter((t) => t !== null))];
+    let stale = false;
+    for (let i = 0; i < titles.length; i += 20) {
+      const batch = titles.slice(i, i + 20);
+      fetchIntros(batch)
+        .catch(() => Object.fromEntries(batch.map((t) => [t, null])))
+        .then((found) => { if (!stale) setIntros((all) => ({ ...all, ...found })); });
     }
-    // Aborting on change stops a slow earlier response overwriting a later pick.
-    const controller = new AbortController();
-    setState({ status: "loading", text: "" });
-    const url =
-      "https://en.wikipedia.org/w/api.php?origin=*&format=json&action=query" +
-      "&prop=extracts&exintro&explaintext&redirects=1&titles=" +
-      encodeURIComponent(title);
-    fetch(url, { signal: controller.signal })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((data) => {
-        const pages = data?.query?.pages ?? {};
-        const page = pages[Object.keys(pages)[0]];
-        if (!page?.extract) setState({ status: "error", text: "No Wikipedia summary found for this one." });
-        else setState({ status: "ok", text: page.extract });
-      })
-      .catch((e) => {
-        if (e.name !== "AbortError") setState({ status: "error", text: "Could not load the Wikipedia summary." });
-      });
-    return () => controller.abort();
-  }, [item]);
-  return state;
+    return () => { stale = true; };
+  }, [items]);
+
+  return (item) => {
+    const title = wikipediaTitle(item);
+    if (!title) {
+      const about = ALBUM_DESCRIPTIONS[item.bandcampAlbumId ?? ""];
+      const text = item.description ?? (about && "text" in about ? about.text : "");
+      return { status: text ? "ok" : "idle", text };
+    }
+    const intro = intros[title];
+    if (intro === undefined) return { status: "loading", text: "" };
+    if (intro === null) return { status: "error", text: "Could not load the Wikipedia summary." };
+    if (!intro) return { status: "error", text: "No Wikipedia summary found for this one." };
+    return { status: "ok", text: intro };
+  };
 }
 
 // ---------------------------------------------------------------------------
 // Components
 
-function TagButton({ tag, selected, onClick }: { tag: Tag; selected?: boolean; onClick: () => void }) {
-  const theme = useTheme();
-  const accent = theme.palette.primary.main;
-  const radius = 4;
-  const joined = {
-    "": { mr: 1.25, borderRadius: `${radius}px` },
-    left: { borderRadius: `${radius}px 0 0 ${radius}px`, borderRightWidth: 0 },
-    center: { borderRadius: 0, borderLeftColor: alpha(accent, 0.3), borderRightWidth: 0 },
-    right: { mr: 1.25, borderRadius: `0 ${radius}px ${radius}px 0`, borderLeftColor: alpha(accent, 0.3) },
-  }[tag.position];
+type CategoryNavProps = { current: Category; count: (c: Category) => number; onPick: (c: Category) => void };
+
+/** The categories as a plain list of links, all of them always shown. */
+function CategoryMenu({ current, count, onPick }: CategoryNavProps) {
   return (
-    <Button
-      variant={selected ? "contained" : "outlined"}
-      color="primary"
-      onClick={onClick}
-      aria-pressed={!!selected}
-      disableElevation
-      sx={{ minWidth: 0, height: 36, px: 2, letterSpacing: "0.08em", borderColor: accent, ...joined }}
+    <Box
+      component="nav"
+      aria-label="Categories"
+      sx={{
+        display: { xs: "none", md: "block" },
+        flex: "0 0 170px",
+        position: "sticky",
+        top: 24,
+        "& a": { display: "flex", justifyContent: "space-between", py: "5px", color: "inherit", textDecoration: "none" },
+        "& a:hover": { textDecoration: "underline" },
+        "& a[aria-current]": { color: "primary.main", fontWeight: 600 },
+      }}
     >
-      {tag.name}
-      <sup style={{ marginLeft: 2, fontSize: "0.65rem" }}>{tag.count}</sup>
-    </Button>
+      {CATEGORIES.map((c) => (
+        <a
+          key={hashOf(c)}
+          href={hashOf(c)}
+          aria-current={c === current ? "true" : undefined}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+            e.preventDefault();
+            onPick(c);
+          }}
+          style={c.parent ? { paddingLeft: 16, fontSize: "0.9em" } : { marginTop: c === ALL ? 0 : 10 }}
+        >
+          {c.label}
+          <span style={{ color: muted, fontWeight: 400, fontSize: "0.85em" }}>{count(c)}</span>
+        </a>
+      ))}
+    </Box>
+  );
+}
+
+/** The same categories as a dropdown, for narrow screens. */
+function CategorySelect({ current, count, onPick }: CategoryNavProps) {
+  return (
+    <TextField
+      select
+      size="small"
+      label="Category"
+      value={CATEGORIES.indexOf(current)}
+      onChange={(e) => onPick(CATEGORIES[Number(e.target.value)])}
+      sx={{ display: { xs: "flex", md: "none" }, flex: "1 1 100%" }}
+    >
+      {CATEGORIES.map((c, i) => (
+        <MenuItem key={hashOf(c)} value={i} sx={{ pl: c.parent ? 4 : 2 }}>
+          {c.label} ({count(c)})
+        </MenuItem>
+      ))}
+    </TextField>
   );
 }
 
 // The album to hand to the floating player, if the item is one.
-const albumOf = (item: Item): MusicAlbum | null =>
-  item.preview === "bandcamp" && item.bandcampAlbumId
-    ? { id: item.bandcampAlbumId, title: item.title, creator: item.creator }
-    : null;
+function albumOf(item: Item): MusicAlbum | null {
+  if (item.preview !== "bandcamp" || !item.bandcampAlbumId) return null;
+  const picture = pictureOf(item);
+  return { id: item.bandcampAlbumId, title: item.title, creator: item.creator, cover: picture?.large ?? picture?.src };
+}
 
 // Open Library lists editions to borrow or buy. It doesn't match subtitles or editor credits.
 function findCopyUrl({ title, creator }: Item) {
@@ -317,85 +361,101 @@ function BookLinks({ item }: { item: Item }) {
   );
 }
 
-function Panel({ item, summary }: { item: Item; summary: Summary }) {
-  const theme = useTheme();
-  const { album: loaded, openAlbum, stop } = useMusic();
+// An item's title, description and links: beside its picture in rows view, and in the dialog.
+function Details({ item, summary, onMore, onPlay }: {
+  item: Item;
+  summary: Summary;
+  /** Rows view: cuts long text short, with a button for the rest. */
+  onMore?: () => void;
+  onPlay?: () => void;
+}) {
+  const { album: loaded, playAlbum, stop } = useMusic();
+  const color = useTheme().palette.primary.main;
   const album = albumOf(item);
-  const note = item.note && <p style={{ marginTop: 0, whiteSpace: "pre-line" }}>{item.note}</p>;
+  const long = !!onMore && summary.text.length > 420;
+  const clamp = long
+    ? { display: "-webkit-box", WebkitLineClamp: 5, WebkitBoxOrient: "vertical" as const, overflow: "hidden" }
+    : { whiteSpace: "pre-line" as const };
   return (
-    <div
-      style={{
-        padding: "1rem",
-        borderRadius: 8,
-        background: theme.palette.background.paper,
-        fontSize: "0.95em",
-        lineHeight: 1.6,
-      }}
-    >
+    <div style={{ fontSize: "0.95em", lineHeight: 1.6 }}>
+      <h3 style={{ margin: 0, fontSize: "1.3em", lineHeight: 1.3 }}>{item.title}</h3>
+      <p style={{ margin: "0 0 0.75rem", color: muted }}>
+        {[item.creator, item.year < 0 ? `${-item.year} BC` : item.year || null].filter(Boolean).join(" · ")}
+      </p>
       {album && (
-        <>
-          <h2 style={{ margin: 0, fontSize: "1.3em", lineHeight: 1.3 }}>{item.title}</h2>
-          <p style={{ margin: 0, color: muted }}>
-            {[item.creator, item.year || null].filter(Boolean).join(" · ")}
-          </p>
-          <div style={{ margin: "0.75rem 0" }}>
-            <Button variant="outlined" size="small" onClick={() => openAlbum(album)}>
-              {loaded?.id === album.id ? "Show player" : "Listen"}
+        <div style={{ margin: "0.75rem 0" }}>
+          <Button variant="outlined" size="small" onClick={() => { playAlbum(album); onPlay?.(); }}>
+            {loaded?.id === album.id ? "Show player" : "Play"}
+          </Button>
+          {loaded?.id === album.id && (
+            <Button size="small" onClick={stop} sx={{ ml: 1 }}>
+              Stop
             </Button>
-            {loaded?.id === album.id && (
-              <Button size="small" onClick={stop} sx={{ ml: 1 }}>
-                Stop
-              </Button>
-            )}
-          </div>
-        </>
+          )}
+        </div>
       )}
-      {item.cover && (
-        <a href="https://openlibrary.org" target="_blank" rel="noreferrer" title="Cover from Open Library">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            key={item.cover}
-            src={`https://covers.openlibrary.org/b/id/${item.cover}-M.jpg`}
-            alt={`Cover of ${item.title}`}
-            style={{ float: "left", width: 110, margin: "0.3rem 1rem 0.5rem 0", borderRadius: 2 }}
-          />
-        </a>
-      )}
-      {note}
-      {item.description && <p style={{ margin: 0 }}>{item.description}</p>}
+      {item.note && <p style={{ marginTop: 0, whiteSpace: "pre-line" }}>{item.note}</p>}
       {summary.status === "loading" && <p style={{ color: muted, margin: 0 }}>Loading summary…</p>}
       {summary.status === "error" && <p style={{ color: muted, margin: 0 }}>{summary.text}</p>}
-      {summary.status === "ok" && <p style={{ whiteSpace: "pre-line", margin: 0 }}>{summary.text}</p>}
-      {item.cover && <div style={{ clear: "both" }} />}
+      {summary.status === "ok" && <p style={{ margin: 0, ...clamp }}>{summary.text}</p>}
+      {long && (
+        <Button size="small" onClick={onMore} aria-label={`Read more about ${item.title}`} sx={{ px: 0, minWidth: 0 }}>
+          Read more
+        </Button>
+      )}
       {item.tags.includes("book") && <BookLinks item={item} />}
       {item.url && (
         <a
           href={item.url}
           target="_blank"
           rel="noreferrer"
-          style={{ display: "inline-block", marginTop: "0.75rem", color: theme.palette.primary.main }}
+          style={{ display: "inline-block", marginTop: "0.75rem", color }}
         >
-          {album ? "Bandcamp" : "More"} ⤤
+          {album ? "Bandcamp" : /wikipedia\.org/.test(item.url) ? "Wikipedia" : "More"} ⤤
         </a>
       )}
     </div>
   );
 }
 
-export default function InspirationsPage() {
-  const theme = useTheme();
-  const accent = theme.palette.primary.main;
-  const wide = useMediaQuery("(min-width: 760px)");
-  const rootRef = useRef<HTMLDivElement>(null);
+type Picture = { src: string; large?: string; width: number; height: number };
+const pictureOf = (item: Item): Picture | undefined => (images as Record<string, Picture>)[item._id];
 
+function ItemDialog({ item, summary, onClose }: { item: Item; summary: Summary; onClose: () => void }) {
+  const picture = pictureOf(item);
+  return (
+    <Dialog open onClose={onClose} maxWidth="md" aria-label={item.title}>
+      <IconButton aria-label="Close" onClick={onClose} sx={{ position: "absolute", right: 8, top: 8, zIndex: 1 }}>
+        <CloseIcon />
+      </IconButton>
+      <DialogContent sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, gap: 3, pt: { xs: 6, sm: 5 } }}>
+        {picture && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={picture.large ?? picture.src}
+            alt=""
+            style={{ flex: "0 0 auto", alignSelf: "flex-start", maxWidth: "min(300px, 100%)", maxHeight: "min(440px, 45vh)", borderRadius: 4 }}
+          />
+        )}
+        <div style={{ flex: "1 1 320px", minWidth: 0 }}>
+          {/* The player opens behind the dialog */}
+          <Details item={item} summary={summary} onPlay={onClose} />
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export default function InspirationsPage() {
   const [items, setItems] = useState<Item[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [pickedTags, setPickedTags] = useState<string[]>([]);
+  const [current, setCurrent] = useState<Category>(ALL);
+  const listRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("creator");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  // Set by "surprise me" so only that scrolls, not ordinary clicks.
-  const scrollToSelection = useRef(false);
+  const [group, setGroup] = useStoredState<string>("inspirations:group", "none");
+  const [view, setView] = useStoredState<ViewMode>("inspirations:view", "masonry", VIEW_MODES);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {
     document.title = "Inspirations · Deasil";
@@ -408,168 +468,109 @@ export default function InspirationsPage() {
       .catch(() => setFailed(true));
   }, []);
 
-  const allTags = useMemo(() => [...new Set((items ?? []).flatMap((i) => i.tags))], [items]);
-
-  // Read the hash once the tags are known, then mirror tags into it and follow it when it is
-  // edited by hand or a shared link is pasted into the same tab.
-  const hashRead = useRef(false);
+  // Links from elsewhere, the back button, and hashes edited by hand.
   useEffect(() => {
-    if (!items) return;
-    const fromHash = () => readHashTags().filter((t) => allTags.includes(t));
-    if (!hashRead.current) {
-      hashRead.current = true;
-      setPickedTags(fromHash());
-    }
-    const onHashChange = () => setPickedTags(fromHash());
-    window.addEventListener("hashchange", onHashChange);
-    return () => window.removeEventListener("hashchange", onHashChange);
-  }, [items, allTags]);
-  useEffect(() => {
-    if (hashRead.current) writeHashTags(pickedTags);
-  }, [pickedTags]);
+    const follow = () => setCurrent(readHash());
+    follow();
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
 
-  const all = useMemo(() => items ?? [], [items]);
-  const visible = useMemo(
-    () => all.filter((item) => hasAll(item, pickedTags) && matchesSearch(item, query.trim())),
-    [all, pickedTags, query],
-  );
-  const rows = useMemo(() => withHeadings(visible, sort), [visible, sort]);
-  const picked = useMemo(() => pickedWithCounts(all, pickedTags), [all, pickedTags]);
-  const offered = useMemo(() => availableTags(allTags, visible, pickedTags), [allTags, visible, pickedTags]);
-
-  const selectedItem = visible.find((i) => i._id === selectedId) ?? null;
-  const summary = useWikipediaSummary(selectedItem);
-
-  useEffect(() => {
-    if (!scrollToSelection.current || !selectedId) return;
-    scrollToSelection.current = false;
-    const el = rootRef.current?.querySelector(`[data-item="${CSS.escape(selectedId)}"]`);
-    el?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [selectedId]);
-
-  const opens = (i: Item) => i.preview !== "none" && !(i.preview === "bandcamp" && !i.bandcampAlbumId);
-
-  const surpriseMe = () => {
-    const candidates = visible.filter((i) => opens(i) && i._id !== selectedId);
-    if (candidates.length === 0) return;
-    scrollToSelection.current = true;
-    setSelectedId(candidates[Math.floor(Math.random() * candidates.length)]._id);
+  const pick = (c: Category) => {
+    if (c === current) return;
+    // pushState, as a plain hash link would leave an entry Next can't come back to from another page.
+    window.history.pushState(null, "", c === ALL ? window.location.pathname + window.location.search : hashOf(c));
+    setCurrent(c);
+    // From far down the old list, start at the top of the new one.
+    if (listRef.current && listRef.current.getBoundingClientRect().top < 0) listRef.current.scrollIntoView();
   };
 
-  const panel = selectedItem && <Panel item={selectedItem} summary={summary} />;
+  const all = useMemo(() => items ?? [], [items]);
+  const found = useMemo(() => all.filter((item) => matchesSearch(item, query.trim())), [all, query]);
+  const visible = useMemo(() => found.filter(current.has), [found, current]);
+  const nav = { current, count: (c: Category) => found.filter(c.has).length, onPick: pick };
+  const sections = useMemo(() => toSections(visible, sort, group), [visible, sort, group]);
+  const shown = sections.flatMap((s) => s.items);
+  const summaryOf = useSummaries(all);
+  const openItem = all.find((i) => i._id === openId);
+
+  const toCollectionItem = (item: Item): CollectionItem => {
+    const picture = pictureOf(item);
+    return {
+      id: item._id,
+      title: item.title,
+      subtitle: item.creator,
+      thumb: picture?.src ?? "",
+      large: picture?.large,
+      width: picture?.width ?? 300,
+      height: picture?.height ?? 300,
+      optimized: false,
+      details: view === "rows" && <Details item={item} summary={summaryOf(item)} onMore={() => setOpenId(item._id)} />,
+    };
+  };
+
+  const surpriseMe = () => {
+    const candidates = visible.filter((i) => i._id !== openId);
+    if (candidates.length > 0) setOpenId(candidates[Math.floor(Math.random() * candidates.length)]._id);
+  };
 
   return (
-    <div ref={rootRef} style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "2rem 1rem" }}>
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "2rem 1rem" }}>
       <h1 style={{ marginBottom: "0.5rem" }}>Inspirations</h1>
       <p style={{ opacity: 0.65, marginBottom: "2rem", textAlign: "center", maxWidth: 480 }}>
         Films, shows, books and albums that shaped this place. Many of the books can be read here.
       </p>
       {failed && <p style={{ opacity: 0.65 }}>The list couldn&apos;t be loaded.</p>}
       {items && (
-        <div style={{ width: "100%", maxWidth: 960 }}>
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "center", rowGap: 10 }}>
-            {picked.map((tag) => (
-              <TagButton
-                key={`picked:${tag.name}`}
-                tag={tag}
-                selected
-                onClick={() => setPickedTags((tags) => tags.filter((t) => t !== tag.name))}
+        <div ref={listRef} style={{ display: "flex", alignItems: "flex-start", gap: 40, width: "100%", maxWidth: 1320 }}>
+          <CategoryMenu {...nav} />
+          <div style={{ flex: "1 1 0", minWidth: 0 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+              <CategorySelect {...nav} />
+              <TextField
+                type="search"
+                size="small"
+                label="Search"
+                placeholder="Title, creator or subject"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                sx={{ flex: "1 1 200px" }}
               />
-            ))}
-            {offered.map((tag) => (
-              <TagButton key={tag.name} tag={tag} onClick={() => setPickedTags((tags) => [...tags, tag.name])} />
-            ))}
-            <IconButton
-              aria-label="Clear selected tags"
-              title="Clear selected tags"
-              onClick={() => setPickedTags([])}
-              disabled={pickedTags.length === 0}
-              size="small"
-              sx={{ border: `1px solid ${accent}`, color: accent, "&.Mui-disabled": { opacity: 0.5, borderColor: accent, color: accent } }}
-            >
-              <CloseIcon fontSize="small" />
-            </IconButton>
-          </div>
+              <TextField
+                select
+                size="small"
+                label="Sort by"
+                value={sort}
+                onChange={(e) => setSort(e.target.value as SortKey)}
+                sx={{ minWidth: 130 }}
+              >
+                {(Object.keys(SORTS) as SortKey[]).map((key) => (
+                  <MenuItem key={key} value={key}>
+                    {SORTS[key].label}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <Button variant="outlined" onClick={surpriseMe}>
+                Surprise me
+              </Button>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, margin: "12px 0 24px" }}>
+              <span style={{ fontSize: "0.8em", color: muted }} aria-live="polite">
+                {visible.length} {visible.length === 1 ? "item" : "items"}
+              </span>
+              <ViewControls view={view} onView={setView} group={group} onGroup={setGroup} groups={GROUPS} />
+            </div>
 
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 24 }}>
-            <TextField
-              type="search"
-              size="small"
-              label="Search"
-              placeholder="Title, creator or tag"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              sx={{ flex: "1 1 200px" }}
+            {visible.length === 0 && <p style={{ color: muted }}>Nothing matches.</p>}
+            <Collection
+              sections={sections.map((s) => ({ label: s.label, items: s.items.map(toCollectionItem) }))}
+              view={view}
+              columns={{ xs: 2, sm: 3, md: 3, lg: 4 }}
+              onOpen={(index) => setOpenId(shown[index]._id)}
+              fit="contain"
+              rowHeight={260}
             />
-            <TextField
-              select
-              size="small"
-              label="Sort by"
-              value={sort}
-              onChange={(e) => setSort(e.target.value as SortKey)}
-              sx={{ minWidth: 130 }}
-            >
-              {(Object.keys(SORTS) as SortKey[]).map((key) => (
-                <MenuItem key={key} value={key}>
-                  {SORTS[key].label}
-                </MenuItem>
-              ))}
-            </TextField>
-            <Button variant="outlined" onClick={surpriseMe}>
-              Surprise me
-            </Button>
-          </div>
-          <p style={{ fontSize: "0.8em", color: muted, marginTop: 8 }} aria-live="polite">
-            {visible.length} of {all.length}
-          </p>
-
-          <div style={{ display: "flex", flexDirection: wide ? "row" : "column", alignItems: "flex-start", gap: 32, marginTop: 24 }}>
-            <ul style={{ flex: 1, minWidth: 0, listStyle: "none", padding: 0, margin: 0 }}>
-              {visible.length === 0 && <li style={{ color: muted }}>Nothing matches.</li>}
-              {rows.map((row, index) => {
-                if (row.heading !== undefined) {
-                  return (
-                    <li key={row.key} style={{ marginTop: index === 0 ? 0 : 20, fontSize: "1.25em", opacity: 0.8 }}>
-                      {row.heading}
-                    </li>
-                  );
-                }
-                const item = row.item;
-                const isSelected = item === selectedItem;
-                const titleStyle = {
-                  color: accent,
-                  fontSize: isSelected ? "1.5em" : "1em",
-                  transition: "font-size 200ms",
-                };
-                return (
-                  <li key={row.key} data-item={item._id} style={{ margin: isSelected ? "20px 0" : 0, transition: "margin 300ms" }}>
-                    <div style={{ display: "flex", alignItems: "baseline" }}>
-                      <span style={{ width: 52, flexShrink: 0, opacity: 0.8 }}>{item.year < 0 ? `${-item.year} BC` : item.year || ""}</span>
-                      <span style={{ minWidth: 0 }}>
-                        {opens(item) ? (
-                          <button
-                            type="button"
-                            aria-expanded={isSelected}
-                            onClick={() => setSelectedId((id) => (id === item._id ? null : item._id))}
-                            style={{ ...titleStyle, background: "none", border: 0, padding: 0, fontFamily: "inherit", lineHeight: "inherit", cursor: "pointer", textAlign: "left" }}
-                          >
-                            {item.title}
-                          </button>
-                        ) : (
-                          <a href={item.url ?? undefined} target="_blank" rel="noreferrer" style={{ ...titleStyle, textDecoration: "none" }}>
-                            {item.title}
-                            <span style={{ marginLeft: 10, opacity: 0.3 }}>⤤</span>
-                          </a>
-                        )}
-                        {sort !== "creator" && <span style={{ marginLeft: 8, fontSize: "0.85em", color: muted }}>{item.creator}</span>}
-                      </span>
-                    </div>
-                    {!wide && isSelected && <div style={{ marginTop: 12 }}>{panel}</div>}
-                  </li>
-                );
-              })}
-            </ul>
-            {wide && panel && <div style={{ position: "sticky", top: 80, width: 350, flexShrink: 0 }}>{panel}</div>}
+            {openItem && <ItemDialog item={openItem} summary={summaryOf(openItem)} onClose={() => setOpenId(null)} />}
           </div>
         </div>
       )}

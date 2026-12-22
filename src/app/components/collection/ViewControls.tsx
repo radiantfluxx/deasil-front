@@ -44,7 +44,7 @@ type Props = {
   groups?: GroupOption[];
 };
 
-const buttonSx = { px: 1, py: 0.5, color: "inherit", borderColor: "rgba(128,128,128,0.35)", "&.Mui-selected": { color: "#007ACC" } };
+const buttonSx = { px: 1, py: 0.5, color: "inherit", borderColor: "rgba(128,128,128,0.35)", "&.Mui-selected": { color: "var(--link)" } };
 
 export default function ViewControls({ view, onView, group, onGroup, groups }: Props) {
   return (

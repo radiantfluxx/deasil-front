@@ -43,11 +43,13 @@ type Props = {
   compact?: boolean;
   /** Masonry title bar: on hover (photos) or always shown (folders). */
   captions?: "hover" | "always";
+  /** Grid tiles: fill the square, or show the whole image (covers and posters). */
+  fit?: "cover" | "contain";
+  /** Rows view: images are shown about this tall (wide ones are capped at 62% of the row). */
+  rowHeight?: number;
 };
 
-const muted = "rgba(128,128,128,0.95)";
-/** Rows view: photos are shown about this tall (wide ones are capped at 62% of the row). */
-const ROW_HEIGHT = 380;
+const muted = "var(--muted)";
 
 function Img({ item, src, sizes, style, onSize }: { item: CollectionItem; src: string; sizes: string; style: React.CSSProperties; onSize?: (w: number, h: number) => void }) {
   const onLoad = onSize ? (e: React.SyntheticEvent<HTMLImageElement>) => onSize(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight) : undefined;
@@ -64,7 +66,18 @@ function Img({ item, src, sizes, style, onSize }: { item: CollectionItem; src: s
 
 /** The image area: opens the lightbox when there is one, else links to the item's page. */
 function Opener({ item, onClick, style, children }: { item: CollectionItem; onClick?: () => void; style?: React.CSSProperties; children: React.ReactNode }) {
-  if (onClick) return <div style={{ ...style, cursor: "pointer" }} onClick={onClick}>{children}</div>;
+  if (onClick) {
+    const onKeyDown = (e: React.KeyboardEvent) => {
+      if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+      e.preventDefault();
+      onClick();
+    };
+    return (
+      <div role="button" tabIndex={0} aria-label={item.title} style={{ ...style, cursor: "pointer" }} onClick={onClick} onKeyDown={onKeyDown}>
+        {children}
+      </div>
+    );
+  }
   if (item.href) return <Link href={item.href} style={{ ...style, display: "block", color: "inherit", textDecoration: "none" }}>{children}</Link>;
   return <div style={style}>{children}</div>;
 }
@@ -105,7 +118,7 @@ function MasonryLayout({ items, offset, onOpen, columns, captions }: LayoutProps
   );
 }
 
-function GridLayout({ items, offset, onOpen, compact }: LayoutProps & { compact?: boolean }) {
+function GridLayout({ items, offset, onOpen, compact, fit }: LayoutProps & Pick<Props, "compact" | "fit">) {
   return (
     <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${compact ? 130 : 160}px, 1fr))`, gap: "18px 12px" }}>
       {items.map((item, i) => (
@@ -119,7 +132,7 @@ function GridLayout({ items, offset, onOpen, compact }: LayoutProps & { compact?
               item={item}
               src={item.thumb}
               sizes="(max-width: 600px) 50vw, 200px"
-              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
+              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: fit }}
             />
           </Opener>
           <div style={{ marginTop: 6, fontSize: 13, lineHeight: 1.35, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
@@ -132,7 +145,7 @@ function GridLayout({ items, offset, onOpen, compact }: LayoutProps & { compact?
   );
 }
 
-function RowsLayout({ items, offset, onOpen }: LayoutProps) {
+function RowsLayout({ items, offset, onOpen, rowHeight }: LayoutProps & { rowHeight: number }) {
   // Measured shapes, for images whose size wasn't known up front (photos hosted elsewhere).
   const [ratios, setRatios] = useState<Record<string, number>>({});
   return (
@@ -140,7 +153,7 @@ function RowsLayout({ items, offset, onOpen }: LayoutProps) {
       {items.map((item, i) => (
         <div key={item.id} className="collection-row collection-tile" style={{ animationDelay: `${Math.min(i, 10) * 50}ms` }}>
           {/* Sized to a common height, so portrait photos leave the details beside them rather than a gap. */}
-          <Opener item={item} onClick={opener(onOpen, offset + i)} style={{ flexBasis: Math.round(ROW_HEIGHT * (ratios[item.id] ?? item.width / item.height)) }}>
+          <Opener item={item} onClick={opener(onOpen, offset + i)} style={{ flexBasis: Math.round(rowHeight * (ratios[item.id] ?? item.width / item.height)) }}>
             <Img
               item={item}
               src={item.large ?? item.thumb}
@@ -163,7 +176,7 @@ function RowsLayout({ items, offset, onOpen }: LayoutProps) {
   );
 }
 
-export default function Collection({ sections, view, onOpen, columns = { xs: 2, sm: 3, md: 4, lg: 5 }, compact, captions = "hover" }: Props) {
+export default function Collection({ sections, view, onOpen, columns = { xs: 2, sm: 3, md: 4, lg: 5 }, compact, captions = "hover", fit = "cover", rowHeight = 380 }: Props) {
   let offset = 0;
   const grouped = sections.length > 1 || (sections[0]?.label ?? null) !== null;
   return (
@@ -210,8 +223,8 @@ export default function Collection({ sections, view, onOpen, columns = { xs: 2, 
               </h2>
             )}
             {view === "masonry" && <MasonryLayout items={section.items} offset={start} onOpen={onOpen} columns={columns} captions={captions} />}
-            {view === "grid" && <GridLayout items={section.items} offset={start} onOpen={onOpen} compact={compact} />}
-            {view === "rows" && <RowsLayout items={section.items} offset={start} onOpen={onOpen} />}
+            {view === "grid" && <GridLayout items={section.items} offset={start} onOpen={onOpen} compact={compact} fit={fit} />}
+            {view === "rows" && <RowsLayout items={section.items} offset={start} onOpen={onOpen} rowHeight={rowHeight} />}
           </section>
         );
       })}

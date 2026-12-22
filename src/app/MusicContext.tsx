@@ -5,17 +5,17 @@
 
 import React from "react";
 
-export type MusicAlbum = { id: string; title: string; creator: string };
+export type MusicAlbum = { id: string; title: string; creator: string; /** Picture address */ cover?: string };
 
 const MusicContext = React.createContext<{
   album: MusicAlbum | null;
   /** Whether the floating button is opened up to show the player. */
   expanded: boolean;
   setExpanded: (expanded: boolean) => void;
-  /** Loads an album (if it isn't already) and shows the player, ready to press play. */
-  openAlbum: (album: MusicAlbum) => void;
+  /** Shows the player and starts the album, replacing any other. If it's already loaded it carries on. */
+  playAlbum: (album: MusicAlbum) => void;
   stop: () => void;
-}>({ album: null, expanded: false, setExpanded: () => {}, openAlbum: () => {}, stop: () => {} });
+}>({ album: null, expanded: false, setExpanded: () => {}, playAlbum: () => {}, stop: () => {} });
 
 export const useMusic = () => React.useContext(MusicContext);
 
@@ -28,7 +28,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       album,
       expanded,
       setExpanded,
-      openAlbum: (next: MusicAlbum) => {
+      playAlbum: (next: MusicAlbum) => {
         setAlbum(next);
         setExpanded(true);
       },
