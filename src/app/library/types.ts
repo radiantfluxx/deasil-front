@@ -14,6 +14,8 @@ export interface BookInfo {
   author?: string;
   year: number;
   source: string;
+  /** _id of the matching `inspiration` document in Sanity, if it is one */
+  inspiration?: string;
 }
 
 export interface BookMeta extends BookInfo {
@@ -22,5 +24,7 @@ export interface BookMeta extends BookInfo {
 
 export const bookFile = (slug: string, file: string) => `/library/${slug}/${file}`;
 
+export const epubUrl = (book: BookInfo) => `https://www.gutenberg.org/ebooks/${book.gutenberg}.epub3.images`;
+
 export const byline = (book: BookInfo) =>
-  book.translator ? `translated by ${book.translator}` : book.author ? `by ${book.author}` : '';
+  [book.author && `by ${book.author}`, book.translator && `translated by ${book.translator}`].filter(Boolean).join(', ');

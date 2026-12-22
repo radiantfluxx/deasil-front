@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { Box, Typography } from '@mui/material';
 import BookContents from './BookContents';
-import { bookFile, byline, type BookMeta } from '../types';
+import { bookFile, byline, epubUrl, type BookMeta } from '../types';
 import '../library.css';
 
 interface Book {
@@ -91,6 +91,8 @@ export default function BookPage() {
             <a href={meta.source} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>
               Project Gutenberg eBook #{meta.gutenberg}
             </a>
+            {' · '}
+            <a href={epubUrl(meta)} style={{ textDecoration: 'underline' }}>Download EPUB</a>
           </Typography>
         </Box>
         <style>{book.css}</style>

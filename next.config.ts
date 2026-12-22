@@ -1,5 +1,9 @@
 import type { NextConfig } from "next";
 
+// R2 bucket holding the library's book files, which are too big for the repo. Filled by
+// scripts/library/upload-books.mjs.
+const LIBRARY_FILES = "https://files.deasil.org/library";
+
 const nextConfig: NextConfig = {
   images: {
     remotePatterns: [
@@ -26,6 +30,13 @@ const nextConfig: NextConfig = {
     return [
       { source: "/photos", destination: "/photography", permanent: true },
       { source: "/photos/:path*", destination: "/photography/:path*", permanent: true },
+    ];
+  },
+  async rewrites() {
+    // Only reached when the file isn't in public/library, so local copies win in development.
+    return [
+      { source: "/library/index.json", destination: `${LIBRARY_FILES}/index.json` },
+      { source: "/library/:slug/:file+", destination: `${LIBRARY_FILES}/:slug/:file+` },
     ];
   },
   webpack(config) {
