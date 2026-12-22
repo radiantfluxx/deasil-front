@@ -6,11 +6,13 @@ import "./globals.css";
 import React from "react";
 import { ThemeProvider, useTheme } from "@mui/material/styles";
 import CssBaseline from "@mui/material/CssBaseline";
-import { lightTheme, darkTheme } from "./theme";
+import { cssVariables, DEFAULT_THEME, getTheme, isThemeName, type Mode, type ThemeName } from "./theme";
 
 import AppBar from './AppBar';
 import PageTransitions from './components/PageTransitions';
 import { TocContext } from './TocContext';
+import { MusicProvider } from './MusicContext';
+import MusicPlayer from './components/MusicPlayer';
 
 const baloo2 = Baloo_2({
   weight: ['400'],
@@ -31,8 +33,10 @@ const comfortaa = Comfortaa({
 // };
 
 export const ThemeModeContext = React.createContext({
-  mode: 'light',
-  setMode: (_: 'light' | 'dark') => {},
+  mode: 'light' as Mode,
+  setMode: (_: Mode) => {},
+  themeName: DEFAULT_THEME as ThemeName,
+  setThemeName: (_: ThemeName) => {},
 });
 
 export default function RootLayout({
@@ -42,7 +46,8 @@ export default function RootLayout({
 }>) {
 
   // On first mount, sync mode with localStorage, CSS variable, or system preference
-  const [mode, setMode] = React.useState<'light' | 'dark' | null>(null);
+  const [mode, setMode] = React.useState<Mode | null>(null);
+  const [themeName, setThemeName] = React.useState<ThemeName>(DEFAULT_THEME);
   const [tocOpen, setTocOpen] = React.useState(false);
   const [hasToc, setHasToc] = React.useState(false);
 
@@ -54,20 +59,23 @@ export default function RootLayout({
       if (stored === 'dark' || stored === 'light') initial = stored;
       else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) initial = 'dark';
       setMode(initial);
+      const storedName = window.localStorage.getItem('theme-name');
+      if (isThemeName(storedName)) setThemeName(storedName);
     }
   }, []);
 
 
-  // Set --primary and --foreground CSS variables to match theme's primary and text color
+  // Remember the theme and mode, and give plain CSS the theme's colours as variables
   React.useEffect(() => {
     if (typeof window !== 'undefined' && mode) {
       document.documentElement.setAttribute('data-theme', mode);
       window.localStorage.setItem('theme', mode);
-      const theme = mode === 'dark' ? darkTheme : lightTheme;
-      document.documentElement.style.setProperty('--primary', theme.palette.primary.main);
-      document.documentElement.style.setProperty('--foreground', theme.palette.text.primary);
+      window.localStorage.setItem('theme-name', themeName);
+      for (const [name, value] of Object.entries(cssVariables(themeName, mode))) {
+        document.documentElement.style.setProperty(name, value);
+      }
     }
-  }, [mode]);
+  }, [mode, themeName]);
 
   if (!mode) return (
     <html lang="en" suppressHydrationWarning>
@@ -86,12 +94,15 @@ export default function RootLayout({
       </head>
       <body className={comfortaa.variable} suppressHydrationWarning>
         <TocContext.Provider value={{ tocOpen, setTocOpen, hasToc, setHasToc }}>
-          <ThemeModeContext.Provider value={{ mode, setMode }}>
-          <ThemeProvider theme={mode === 'dark' ? darkTheme : lightTheme}>
+          <ThemeModeContext.Provider value={{ mode, setMode, themeName, setThemeName }}>
+          <ThemeProvider theme={getTheme(themeName, mode)}>
             <CssBaseline />
-            <AppBar />
-            <PageTransitions />
-            {children}
+            <MusicProvider>
+              <AppBar />
+              <PageTransitions />
+              {children}
+              <MusicPlayer />
+            </MusicProvider>
           </ThemeProvider>
           </ThemeModeContext.Provider>
         </TocContext.Provider>

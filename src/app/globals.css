@@ -33,6 +33,74 @@
   filter: invert(1) hue-rotate(180deg) saturate(0.45) brightness(0.8) contrast(1.05);
 }
 
+/* Places map: name tags (dots where names would overlap) and the "Zoom to" buttons */
+.place-tag {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--marker);
+  background: #fff;
+  color: #123 !important;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  text-decoration: none;
+  pointer-events: auto;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.35);
+}
+.place-tag small {
+  opacity: 0.7;
+}
+.place-tag.place-dot {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--marker);
+}
+.place-dot > * {
+  display: none;
+}
+.place-tag.is-active,
+.place-tag:focus-visible {
+  background: var(--marker);
+  color: #fff !important;
+}
+.place-tag:focus-visible {
+  outline: 2px solid var(--marker);
+  outline-offset: 2px;
+}
+.place-dot.is-active {
+  transform: translate(-50%, -50%) scale(1.4);
+}
+[data-theme="dark"] .place-tag {
+  background: #1e1e1e;
+  border-color: var(--marker);
+  color: #fff !important;
+}
+[data-theme="dark"] .place-tag.place-dot {
+  background: var(--marker);
+  border-color: #1e1e1e;
+}
+[data-theme="dark"] .place-tag.is-active,
+[data-theme="dark"] .place-tag:focus-visible {
+  background: var(--marker);
+  color: #111 !important;
+}
+.place-jump {
+  padding: 4px 0;
+  border: none;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  cursor: pointer;
+}
+
 :root {
   /* --background: #ffffff;
   --foreground: #171717; */
@@ -88,7 +156,7 @@ a {
 /* Contained buttons carry their own contrasting text on a filled background;
    recolouring it on hover leaves gold on gold. */
 .MuiButton-root:not(.MuiButton-contained):hover {
-  color: goldenrod !important;
+  color: var(--primary-hover) !important;
 }
 
 /* Home page heading style */
@@ -126,14 +194,17 @@ a {
   background-color: rgba(128, 128, 128, 0.7);
 }
 /* Page transitions (see components/PageTransitions.tsx): the old page fades out, then the new one
-   fades in. The header has its own view-transition-name, so it stays put. */
+   fades in. The header and music player have their own view-transition-names, so they stay put. */
 @keyframes page-fade-out { to { opacity: 0; } }
 @keyframes page-fade-in { from { opacity: 0; } }
 ::view-transition-old(root) { animation: page-fade-out 180ms ease-in both; }
 ::view-transition-new(root) { animation: page-fade-in 260ms ease-out 160ms both; }
 ::view-transition-group(site-header),
 ::view-transition-old(site-header),
-::view-transition-new(site-header) { animation: none; }
+::view-transition-new(site-header),
+::view-transition-group(music-player),
+::view-transition-old(music-player),
+::view-transition-new(music-player) { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }

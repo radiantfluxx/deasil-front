@@ -1,16 +1,24 @@
-// Films, shows, games, books and albums that inspired the site, from the `inspiration`
-// documents in Sanity. Ported from the Media List in mcdev.
+// Films, shows, books and albums that inspired the site, from the `inspiration` documents in
+// Sanity (games there are left out), plus the books in books.json. Ported from the Media List
+// in mcdev.
 //
-// Tags narrow each other: picking "game" leaves only the tags found on games, each with a
+// A book with a Project Gutenberg edition (scripts/library/books.json) can be read at
+// /library/<slug> or downloaded; any other book links to a search for a copy. In books.json,
+// `cover` is an Open Library cover id and `slug` names the Gutenberg edition.
+//
+// Tags narrow each other: picking "book" leaves only the tags found on books, each with a
 // count of how many of the remaining items carry it. Related tags are joined into one
 // segmented group. There is a text search, sorting by creator, year or title (each with its
 // own headings), a "surprise me" pick, and the selected tags are kept in the URL hash
-// (#tags=game,ps2) so a filtered view can be shared. Albums open a Bandcamp player;
-// everything else shows the intro of its Wikipedia article, fetched live.
+// (#tags=book,poetry) so a filtered view can be shared. Picking an item
+// shows the intro of its Wikipedia article, fetched live, or for most albums a description from
+// albumDescriptions.ts. Albums also have a button that opens them in the site's floating Bandcamp
+// player, which keeps playing on other pages.
 
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { alpha, useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import Button from "@mui/material/Button";
@@ -19,6 +27,10 @@ import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import CloseIcon from "@mui/icons-material/Close";
 import { client } from "../sanity-client";
+import { useMusic, type MusicAlbum } from "../MusicContext";
+import { epubUrl, type BookInfo } from "../library/types";
+import { ALBUM_DESCRIPTIONS } from "./albumDescriptions";
+import localBooks from "./books.json";
 
 type Item = {
   _id: string;
@@ -31,10 +43,18 @@ type Item = {
   wikipediaTitle: string | null;
   bandcampAlbumId: string | null;
   note: string | null;
+  cover?: number;
+  description?: string;
+  edition?: BookInfo;
+};
+
+type LocalBook = Pick<Item, "title" | "creator" | "year" | "tags" | "cover" | "description"> & {
+  wikipediaTitle?: string;
+  slug?: string;
 };
 
 const QUERY = `
-  *[_type == "inspiration" && defined(title)] {
+  *[_type == "inspiration" && defined(title) && !("game" in coalesce(tags, []))] {
     _id, title,
     "creator": coalesce(creator, ""),
     "year": coalesce(year, 0),
@@ -45,15 +65,34 @@ const QUERY = `
   }
 `;
 
+// Put on every book that has a Gutenberg edition.
+const FREE_TO_READ = "free to read";
+
 // Tags shown side by side as one segmented group, in this order.
 const TAG_GROUPS = [
   ["music", "nature", "metal", "folk", "ambient", "electronica"],
-  ["game", "gba", "psx", "ps2", "ps3", "pc"],
-  ["book", "ecology", "science", "philosophy", "poetry"],
+  ["book", FREE_TO_READ, "ecology", "myth", "science", "philosophy", "poetry"],
   ["film", "tv", "anime"],
 ];
 
-const muted = "rgba(128,128,128,0.95)";
+const muted = "var(--muted)";
+
+// The Sanity items and the local books as one list, each book with its Gutenberg edition if any.
+function withBooks(inspirations: Item[], editions: BookInfo[]): Item[] {
+  const books = (localBooks as LocalBook[]).map(({ slug, wikipediaTitle, ...book }): Item => ({
+    ...book,
+    _id: `book:${book.title}`,
+    url: null,
+    preview: "wikipedia",
+    wikipediaTitle: wikipediaTitle ?? null,
+    bandcampAlbumId: null,
+    note: null,
+    edition: editions.find((e) => e.slug === slug),
+  }));
+  return [...inspirations.map((i) => ({ ...i, edition: editions.find((e) => e.inspiration === i._id) })), ...books].map(
+    (i) => (i.edition ? { ...i, tags: [...i.tags, FREE_TO_READ] } : i),
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Sorting: each order has a comparator and a heading for each run of items.
@@ -161,7 +200,13 @@ function writeHashTags(tags: string[]) {
 // ---------------------------------------------------------------------------
 // Wikipedia
 
-function wikipediaTitle(item: Item): string {
+function wikipediaTitle(item: Item): string | null {
+  if (item.description) return null;
+  if (item.preview === "bandcamp") {
+    const about = ALBUM_DESCRIPTIONS[item.bandcampAlbumId ?? ""];
+    return about && "wikipedia" in about ? about.wikipedia : null;
+  }
+  if (item.preview !== "wikipedia") return null;
   if (item.wikipediaTitle) return item.wikipediaTitle;
   const m = /^https?:\/\/en\.wikipedia\.org\/wiki\/([^#?]+)/.exec(item.url ?? "");
   if (!m) return item.title;
@@ -177,8 +222,10 @@ type Summary = { status: "idle" | "loading" | "ok" | "error"; text: string };
 function useWikipediaSummary(item: Item | null): Summary {
   const [state, setState] = useState<Summary>({ status: "idle", text: "" });
   useEffect(() => {
-    if (item?.preview !== "wikipedia") {
-      setState({ status: "idle", text: "" });
+    const title = item && wikipediaTitle(item);
+    if (!title) {
+      const about = ALBUM_DESCRIPTIONS[item?.bandcampAlbumId ?? ""];
+      setState(about && "text" in about ? { status: "ok", text: about.text } : { status: "idle", text: "" });
       return;
     }
     // Aborting on change stops a slow earlier response overwriting a later pick.
@@ -187,7 +234,7 @@ function useWikipediaSummary(item: Item | null): Summary {
     const url =
       "https://en.wikipedia.org/w/api.php?origin=*&format=json&action=query" +
       "&prop=extracts&exintro&explaintext&redirects=1&titles=" +
-      encodeURIComponent(wikipediaTitle(item));
+      encodeURIComponent(title);
     fetch(url, { signal: controller.signal })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((data) => {
@@ -232,23 +279,49 @@ function TagButton({ tag, selected, onClick }: { tag: Tag; selected?: boolean; o
   );
 }
 
+// The album to hand to the floating player, if the item is one.
+const albumOf = (item: Item): MusicAlbum | null =>
+  item.preview === "bandcamp" && item.bandcampAlbumId
+    ? { id: item.bandcampAlbumId, title: item.title, creator: item.creator }
+    : null;
+
+// Open Library lists editions to borrow or buy. It doesn't match subtitles or editor credits.
+function findCopyUrl({ title, creator }: Item) {
+  const author = creator.replace(/^edited by |, with .*$|\s*\(.*\)$/g, "");
+  return `https://openlibrary.org/search?${new URLSearchParams({ title: title.split(":")[0], author })}`;
+}
+
+function BookLinks({ item }: { item: Item }) {
+  const { edition } = item;
+  const color = useTheme().palette.primary.main;
+  const outside = { target: "_blank", rel: "noreferrer", style: { color } };
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.25rem 1rem", marginTop: "0.75rem" }}>
+      {edition ? (
+        <>
+          <Button component={Link} href={`/library/${edition.slug}`} variant="outlined" size="small">
+            Read here
+          </Button>
+          <a href={epubUrl(edition)} style={{ color }}>Download EPUB</a>
+          <a href={edition.source} {...outside}>Project Gutenberg ⤤</a>
+          {edition.translator && (
+            <span style={{ flexBasis: "100%", color: muted }}>
+              Translated by {edition.translator}, {edition.year}
+            </span>
+          )}
+        </>
+      ) : (
+        <a href={findCopyUrl(item)} {...outside}>Find a copy ⤤</a>
+      )}
+    </div>
+  );
+}
+
 function Panel({ item, summary }: { item: Item; summary: Summary }) {
   const theme = useTheme();
+  const { album: loaded, openAlbum, stop } = useMusic();
+  const album = albumOf(item);
   const note = item.note && <p style={{ marginTop: 0, whiteSpace: "pre-line" }}>{item.note}</p>;
-  if (item.preview === "bandcamp" && item.bandcampAlbumId) {
-    return (
-      <div>
-        {note}
-        <iframe
-          title={`${item.title} by ${item.creator} on Bandcamp`}
-          style={{ display: "block", width: "100%", maxWidth: 350, height: 786, border: 0 }}
-          src={`https://bandcamp.com/EmbeddedPlayer/album=${item.bandcampAlbumId}/size=large/bgcol=333333/linkcol=ffffff/transparent=true/`}
-        >
-          {item.url && <a href={item.url}>⤤</a>}
-        </iframe>
-      </div>
-    );
-  }
   return (
     <div
       style={{
@@ -259,10 +332,42 @@ function Panel({ item, summary }: { item: Item; summary: Summary }) {
         lineHeight: 1.6,
       }}
     >
+      {album && (
+        <>
+          <h2 style={{ margin: 0, fontSize: "1.3em", lineHeight: 1.3 }}>{item.title}</h2>
+          <p style={{ margin: 0, color: muted }}>
+            {[item.creator, item.year || null].filter(Boolean).join(" · ")}
+          </p>
+          <div style={{ margin: "0.75rem 0" }}>
+            <Button variant="outlined" size="small" onClick={() => openAlbum(album)}>
+              {loaded?.id === album.id ? "Show player" : "Listen"}
+            </Button>
+            {loaded?.id === album.id && (
+              <Button size="small" onClick={stop} sx={{ ml: 1 }}>
+                Stop
+              </Button>
+            )}
+          </div>
+        </>
+      )}
+      {item.cover && (
+        <a href="https://openlibrary.org" target="_blank" rel="noreferrer" title="Cover from Open Library">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            key={item.cover}
+            src={`https://covers.openlibrary.org/b/id/${item.cover}-M.jpg`}
+            alt={`Cover of ${item.title}`}
+            style={{ float: "left", width: 110, margin: "0.3rem 1rem 0.5rem 0", borderRadius: 2 }}
+          />
+        </a>
+      )}
       {note}
+      {item.description && <p style={{ margin: 0 }}>{item.description}</p>}
       {summary.status === "loading" && <p style={{ color: muted, margin: 0 }}>Loading summary…</p>}
       {summary.status === "error" && <p style={{ color: muted, margin: 0 }}>{summary.text}</p>}
       {summary.status === "ok" && <p style={{ whiteSpace: "pre-line", margin: 0 }}>{summary.text}</p>}
+      {item.cover && <div style={{ clear: "both" }} />}
+      {item.tags.includes("book") && <BookLinks item={item} />}
       {item.url && (
         <a
           href={item.url}
@@ -270,7 +375,7 @@ function Panel({ item, summary }: { item: Item; summary: Summary }) {
           rel="noreferrer"
           style={{ display: "inline-block", marginTop: "0.75rem", color: theme.palette.primary.main }}
         >
-          More ⤤
+          {album ? "Bandcamp" : "More"} ⤤
         </a>
       )}
     </div>
@@ -294,9 +399,12 @@ export default function InspirationsPage() {
 
   useEffect(() => {
     document.title = "Inspirations · Deasil";
-    client
-      .fetch<Item[]>(QUERY)
-      .then(setItems)
+    // Without the editions the list still works; books just can't be read here.
+    const editions = fetch("/library/index.json")
+      .then((r): Promise<BookInfo[]> => (r.ok ? r.json() : Promise.reject()))
+      .catch((): BookInfo[] => []);
+    Promise.all([client.fetch<Item[]>(QUERY), editions])
+      .then(([inspirations, books]) => setItems(withBooks(inspirations, books)))
       .catch(() => setFailed(true));
   }, []);
 
@@ -354,7 +462,7 @@ export default function InspirationsPage() {
     <div ref={rootRef} style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "2rem 1rem" }}>
       <h1 style={{ marginBottom: "0.5rem" }}>Inspirations</h1>
       <p style={{ opacity: 0.65, marginBottom: "2rem", textAlign: "center", maxWidth: 480 }}>
-        Films, shows, games, books and albums that shaped this place.
+        Films, shows, books and albums that shaped this place. Many of the books can be read here.
       </p>
       {failed && <p style={{ opacity: 0.65 }}>The list couldn&apos;t be loaded.</p>}
       {items && (

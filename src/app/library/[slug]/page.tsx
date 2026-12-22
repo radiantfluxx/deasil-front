@@ -8,6 +8,8 @@ import BookContents from './BookContents';
 import { bookFile, byline, epubUrl, type BookMeta } from '../types';
 import '../library.css';
 
+const BOOKS = '/inspirations#tags=book';
+
 interface Book {
   meta: BookMeta;
   html: string;
@@ -30,7 +32,7 @@ export default function BookPage() {
   }, [slug]);
 
   React.useEffect(() => {
-    if (book) document.title = `${book.meta.title} · Library · Deasil`;
+    if (book) document.title = `${book.meta.title} · Deasil`;
   }, [book]);
 
   // Return to the anchor in the URL, or else to where the reader left off
@@ -66,7 +68,7 @@ export default function BookPage() {
     return (
       <Box sx={{ p: 4, textAlign: 'center' }}>
         <Typography sx={{ mb: 2 }}>This book couldn&apos;t be loaded.</Typography>
-        <Link href="/library">Back to the library</Link>
+        <Link href={BOOKS}>Back to the books</Link>
       </Box>
     );
   }
@@ -80,7 +82,7 @@ export default function BookPage() {
       <Box sx={{ maxWidth: 760, mx: 'auto' }}>
         <Box sx={{ mb: 4, pb: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
           <Typography variant="body2" sx={{ mb: 1 }}>
-            <Link href="/library" style={{ opacity: 0.65 }}>← Library</Link>
+            <Link href={BOOKS} style={{ opacity: 0.65 }}>← Books</Link>
           </Typography>
           <Typography variant="h4" component="h1">{meta.title}</Typography>
           <Typography color="text.secondary">

@@ -11,5 +11,11 @@
   { "slug": "kalevala",             "gutenberg": 5186,  "title": "The Kalevala",                        "translator": "John Martin Crawford",                     "year": 1888 },
   { "slug": "hesiod",               "gutenberg": 348,   "title": "Hesiod, the Homeric Hymns, and Homerica", "translator": "Hugh G. Evelyn-White",                  "year": 1914 },
   { "slug": "mabinogion",           "gutenberg": 5160,  "title": "The Mabinogion",                      "translator": "Lady Charlotte Guest",                     "year": 1849 },
-  { "slug": "myths-of-the-norsemen", "gutenberg": 28497, "title": "Myths of the Norsemen",              "author": "H. A. Guerber",                                "year": 1908 }
+  { "slug": "myths-of-the-norsemen", "gutenberg": 28497, "title": "Myths of the Norsemen",              "author": "H. A. Guerber",                                "year": 1908 },
+  { "slug": "walden", "gutenberg": 205, "title": "Walden, and On the Duty of Civil Disobedience", "author": "Henry David Thoreau", "year": 1854 },
+  { "slug": "nature-emerson", "gutenberg": 29433, "title": "Nature", "author": "Ralph Waldo Emerson", "year": 1836 },
+  { "slug": "my-first-summer-in-the-sierra", "gutenberg": 32540, "title": "My First Summer in the Sierra", "author": "John Muir", "year": 1911 },
+  { "slug": "soul-of-the-indian", "gutenberg": 340, "title": "The Soul of the Indian", "author": "Charles A. Eastman (Ohiyesa)", "year": 1911 },
+  { "slug": "story-of-my-heart", "gutenberg": 2317, "title": "The Story of My Heart", "author": "Richard Jefferies", "year": 1883 },
+  { "slug": "land-of-little-rain", "gutenberg": 51893, "title": "The Land of Little Rain", "author": "Mary Austin", "year": 1903 }
 ]

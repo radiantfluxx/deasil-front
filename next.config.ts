@@ -26,8 +26,10 @@ const nextConfig: NextConfig = {
     ],
   },
   async redirects() {
-    // The photo pages moved from /photos to /photography.
     return [
+      // The list of books is part of the inspirations page; the books themselves stay at /library/<slug>.
+      { source: "/library", destination: "/inspirations#tags=book", permanent: false },
+      // The photo pages moved from /photos to /photography.
       { source: "/photos", destination: "/photography", permanent: true },
       { source: "/photos/:path*", destination: "/photography/:path*", permanent: true },
     ];

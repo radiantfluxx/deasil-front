@@ -56,6 +56,8 @@ function clean(body) {
     .replace(/<script[\s\S]*?<\/script>/gi, '')
     .replace(/\son[a-z]+="[^"]*"/gi, '')
     .replace(/<div style="text-align:center"><\/div>/g, '')
+    // Gutenberg's note comparing its editions of the same book
+    .replace(/<h4>\s*There are several editions of this ebook[\s\S]*?<\/table>/i, '')
     .trim();
 
   // Distributed Proofreaders colophon (availability, encoding, corrections table) closes some books
